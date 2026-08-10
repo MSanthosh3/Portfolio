@@ -57,6 +57,23 @@ def init_db():
             timestamp TEXT NOT NULL
         )
     ''')
+    
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS blogs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            slug TEXT NOT NULL UNIQUE,
+            content TEXT NOT NULL,
+            timestamp TEXT NOT NULL,
+            views INTEGER DEFAULT 0
+        )
+    ''')
+    
+    try:
+        conn.execute('ALTER TABLE blogs ADD COLUMN views INTEGER DEFAULT 0')
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # Column already exists
     conn.commit()
     conn.close()
 
@@ -273,6 +290,9 @@ def dashboard():
     messages_list = conn.execute(
         'SELECT * FROM messages ORDER BY timestamp DESC'
     ).fetchall()
+    blogs_list = conn.execute(
+        'SELECT * FROM blogs ORDER BY timestamp DESC'
+    ).fetchall()
     conn.close()
 
     # Parse user agents for display
@@ -291,7 +311,8 @@ def dashboard():
         visitors=visitors,
         messages=messages_list,
         visitor_count=len(visitors),
-        message_count=len(messages_list)
+        message_count=len(messages_list),
+        blogs=blogs_list
     )
 
 
@@ -301,6 +322,109 @@ def dashboard_logout():
     session.pop('authenticated', None)
     return redirect(url_for('index'))
 
+
+
+
+@app.route('/dashboard/blog/create', methods=['POST'])
+def create_blog():
+    """Create a new blog post."""
+    if not session.get('authenticated'):
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    title = request.form.get('title')
+    content = request.form.get('content')
+    
+    if not title or not content:
+        return redirect(url_for('dashboard'))
+        
+    # Generate simple slug
+    slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
+    
+    conn = get_db()
+    try:
+        conn.execute(
+            'INSERT INTO blogs (title, slug, content, timestamp) VALUES (?, ?, ?, ?)',
+            (title, slug, content, datetime.utcnow().isoformat())
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        # Slug already exists, append a random number
+        slug = f"{slug}-{random.randint(1000, 9999)}"
+        conn.execute(
+            'INSERT INTO blogs (title, slug, content, timestamp) VALUES (?, ?, ?, ?)',
+            (title, slug, content, datetime.utcnow().isoformat())
+        )
+        conn.commit()
+    finally:
+        conn.close()
+        
+    return redirect(url_for('dashboard'))
+
+@app.route('/blog')
+def blog_list():
+    """Display all blog posts."""
+    conn = get_db()
+    blogs = conn.execute('SELECT * FROM blogs ORDER BY timestamp DESC').fetchall()
+    conn.close()
+    return render_template('blog_list.html', blogs=blogs)
+
+@app.route('/blog/<slug>')
+def blog_post(slug):
+    """Display a single blog post with view tracking."""
+    conn = get_db()
+    
+    # Check if viewed in this session
+    session_key = f'viewed_blog_{slug}'
+    if not session.get(session_key):
+        conn.execute('UPDATE blogs SET views = views + 1 WHERE slug = ?', (slug,))
+        conn.commit()
+        session[session_key] = True
+        
+    blog = conn.execute('SELECT * FROM blogs WHERE slug = ?', (slug,)).fetchone()
+    conn.close()
+    
+    if not blog:
+        return "Blog not found", 404
+        
+    return render_template('blog_post.html', blog=blog)
+
+
+@app.route('/dashboard/blog/delete/<int:id>', methods=['POST'])
+def delete_blog(id):
+    """Delete a blog post."""
+    if not session.get('authenticated'):
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    conn = get_db()
+    conn.execute('DELETE FROM blogs WHERE id = ?', (id,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for('dashboard'))
+
+@app.route('/dashboard/blog/edit/<int:id>', methods=['GET', 'POST'])
+def edit_blog(id):
+    """Edit an existing blog post."""
+    if not session.get('authenticated'):
+        return redirect(url_for('dashboard_login'))
+        
+    conn = get_db()
+    
+    if request.method == 'POST':
+        title = request.form.get('title')
+        content = request.form.get('content')
+        if title and content:
+            conn.execute('UPDATE blogs SET title = ?, content = ? WHERE id = ?', (title, content, id))
+            conn.commit()
+            conn.close()
+            return redirect(url_for('dashboard'))
+            
+    blog = conn.execute('SELECT * FROM blogs WHERE id = ?', (id,)).fetchone()
+    conn.close()
+    
+    if not blog:
+        return "Blog not found", 404
+        
+    return render_template('edit_blog.html', blog=blog)
 
 # ─── App Startup ────────────────────────────────────────────────
 

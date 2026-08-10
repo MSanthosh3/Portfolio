@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Edit Blog — Santhosh M</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .gradient-text { background: linear-gradient(135deg, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 dark min-h-screen">
+
+  <nav class="sticky top-0 z-50 glass border-b border-slate-800">
+    <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <a href="/dashboard" class="text-slate-400 hover:text-white transition-colors text-sm font-medium">← Back to Dashboard</a>
+      </div>
+      <span class="font-bold gradient-text">Edit Blog Post</span>
+    </div>
+  </nav>
+
+  <main class="max-w-4xl mx-auto px-6 py-12">
+    <div class="glass rounded-2xl p-8 border border-slate-800">
+      <h3 class="text-xl font-bold mb-6">Editing: <span class="text-indigo-400">{{ blog.title }}</span></h3>
+      
+      <form action="/dashboard/blog/edit/{{ blog.id }}" method="POST" class="space-y-6">
+        <div>
+          <label class="block text-sm font-medium text-slate-400 mb-2">Post Title</label>
+          <input type="text" name="title" required value="{{ blog.title }}"
+            class="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-400 mb-2">Content (Basic HTML supported)</label>
+          <textarea name="content" required rows="12"
+            class="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors">{{ blog.content }}</textarea>
+        </div>
+        <div class="flex gap-4">
+          <button type="submit" class="px-8 py-3 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-white font-medium transition-colors">
+            Save Changes
+          </button>
+          <a href="/dashboard" class="px-8 py-3 bg-slate-800 hover:bg-slate-700 rounded-xl text-slate-300 font-medium transition-colors">
+            Cancel
+          </a>
+        </div>
+      </form>
+    </div>
+  </main>
+
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Blog — Santhosh M</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .gradient-text { background: linear-gradient(135deg, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 dark min-h-screen">
+
+  <nav class="sticky top-0 z-50 glass border-b border-slate-800">
+    <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <a href="/" class="text-slate-400 hover:text-white transition-colors text-sm font-medium">← Back to Portfolio</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-4xl mx-auto px-6 py-16">
+    <h1 class="text-4xl md:text-5xl font-black mb-12 text-center">
+      Random <span class="gradient-text">Strings</span>
+    </h1>
+
+    <div class="space-y-6">
+      {% for blog in blogs %}
+      <a href="/blog/{{ blog.slug }}" class="block glass p-6 rounded-2xl hover:bg-slate-800/50 transition-colors group">
+        <h2 class="text-2xl font-bold text-slate-200 group-hover:text-indigo-400 transition-colors">{{ blog.title }}</h2>
+        <p class="text-slate-500 text-sm mt-2">Published on {{ blog.timestamp[:10] }}</p>
+      </a>
+      {% else %}
+      <div class="text-center text-slate-500 py-12 glass rounded-2xl">
+        <p>No blogs published yet. Check back soon!</p>
+      </div>
+      {% endfor %}
+    </div>
+  </main>
+
+</body>
+</html>
