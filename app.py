@@ -1,15 +1,16 @@
 """
 Portfolio Website Backend — Santhosh M
-Flask app with rule-based chatbot, visitor tracking, and analytics dashboard.
-No external API keys required. Fully self-contained.
+Flask app with chatbot, visitor tracking, analytics dashboard, and blog CMS.
+Backed by Neon PostgreSQL for persistent storage.
 """
 
 import os
 import re
 import random
-import sqlite3
 from datetime import datetime
 
+import psycopg2
+import psycopg2.extras
 from flask import (
     Flask, render_template, request, jsonify,
     session, redirect, url_for, send_from_directory
@@ -23,44 +24,47 @@ load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.getenv('SECRET_KEY', 'dev-fallback-secret-change-in-production')
 ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'admin123')
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'analytics.db')
+DATABASE_URL = os.getenv('DATABASE_URL')
 MAX_MESSAGE_LENGTH = 500
-CONFIDENCE_THRESHOLD = 65
 
 
 # ─── Database Layer ─────────────────────────────────────────────
 
 def get_db():
-    """Get a database connection with Row factory."""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    """Get a PostgreSQL connection with RealDictCursor (column-name access)."""
+    conn = psycopg2.connect(DATABASE_URL)
     return conn
+
+
+def get_cursor(conn):
+    """Return a dict-style cursor so rows work like dicts."""
+    return conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
 
 def init_db():
     """Initialize database tables if they don't exist."""
     conn = get_db()
-    conn.execute('''
+    cur = conn.cursor()
+    cur.execute('''
         CREATE TABLE IF NOT EXISTS visitors (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             ip_address TEXT NOT NULL,
             user_agent TEXT,
             timestamp TEXT NOT NULL
         )
     ''')
-    conn.execute('''
+    cur.execute('''
         CREATE TABLE IF NOT EXISTS messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             name TEXT NOT NULL,
             email TEXT NOT NULL,
             message TEXT NOT NULL,
             timestamp TEXT NOT NULL
         )
     ''')
-    
-    conn.execute('''
+    cur.execute('''
         CREATE TABLE IF NOT EXISTS blogs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             title TEXT NOT NULL,
             slug TEXT NOT NULL UNIQUE,
             content TEXT NOT NULL,
@@ -68,13 +72,8 @@ def init_db():
             views INTEGER DEFAULT 0
         )
     ''')
-    
-    try:
-        conn.execute('ALTER TABLE blogs ADD COLUMN views INTEGER DEFAULT 0')
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # Column already exists
     conn.commit()
+    cur.close()
     conn.close()
 
 
@@ -185,11 +184,13 @@ def index():
     """Serve portfolio page and log visitor."""
     try:
         conn = get_db()
-        conn.execute(
-            'INSERT INTO visitors (ip_address, user_agent, timestamp) VALUES (?, ?, ?)',
+        cur = get_cursor(conn)
+        cur.execute(
+            'INSERT INTO visitors (ip_address, user_agent, timestamp) VALUES (%s, %s, %s)',
             (get_real_ip(), request.user_agent.string, datetime.utcnow().isoformat())
         )
         conn.commit()
+        cur.close()
         conn.close()
     except Exception:
         pass  # Don't break the page if DB logging fails
@@ -236,11 +237,13 @@ def contact():
 
     try:
         conn = get_db()
-        conn.execute(
-            'INSERT INTO messages (name, email, message, timestamp) VALUES (?, ?, ?, ?)',
+        cur = get_cursor(conn)
+        cur.execute(
+            'INSERT INTO messages (name, email, message, timestamp) VALUES (%s, %s, %s, %s)',
             (name, email, message, datetime.utcnow().isoformat())
         )
         conn.commit()
+        cur.close()
         conn.close()
         return jsonify({'success': True, 'message': 'Message sent successfully!'})
     except Exception as e:
@@ -284,15 +287,14 @@ def dashboard():
         return redirect(url_for('dashboard_login'))
 
     conn = get_db()
-    visitors_raw = conn.execute(
-        'SELECT * FROM visitors ORDER BY timestamp DESC'
-    ).fetchall()
-    messages_list = conn.execute(
-        'SELECT * FROM messages ORDER BY timestamp DESC'
-    ).fetchall()
-    blogs_list = conn.execute(
-        'SELECT * FROM blogs ORDER BY timestamp DESC'
-    ).fetchall()
+    cur = get_cursor(conn)
+    cur.execute('SELECT * FROM visitors ORDER BY timestamp DESC')
+    visitors_raw = cur.fetchall()
+    cur.execute('SELECT * FROM messages ORDER BY timestamp DESC')
+    messages_list = cur.fetchall()
+    cur.execute('SELECT * FROM blogs ORDER BY timestamp DESC')
+    blogs_list = cur.fetchall()
+    cur.close()
     conn.close()
 
     # Parse user agents for display
@@ -341,21 +343,24 @@ def create_blog():
     slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
     
     conn = get_db()
+    cur = get_cursor(conn)
     try:
-        conn.execute(
-            'INSERT INTO blogs (title, slug, content, timestamp) VALUES (?, ?, ?, ?)',
+        cur.execute(
+            'INSERT INTO blogs (title, slug, content, timestamp) VALUES (%s, %s, %s, %s)',
             (title, slug, content, datetime.utcnow().isoformat())
         )
         conn.commit()
-    except sqlite3.IntegrityError:
+    except psycopg2.errors.UniqueViolation:
+        conn.rollback()
         # Slug already exists, append a random number
         slug = f"{slug}-{random.randint(1000, 9999)}"
-        conn.execute(
-            'INSERT INTO blogs (title, slug, content, timestamp) VALUES (?, ?, ?, ?)',
+        cur.execute(
+            'INSERT INTO blogs (title, slug, content, timestamp) VALUES (%s, %s, %s, %s)',
             (title, slug, content, datetime.utcnow().isoformat())
         )
         conn.commit()
     finally:
+        cur.close()
         conn.close()
         
     return redirect(url_for('dashboard'))
@@ -364,7 +369,10 @@ def create_blog():
 def blog_list():
     """Display all blog posts."""
     conn = get_db()
-    blogs = conn.execute('SELECT * FROM blogs ORDER BY timestamp DESC').fetchall()
+    cur = get_cursor(conn)
+    cur.execute('SELECT * FROM blogs ORDER BY timestamp DESC')
+    blogs = cur.fetchall()
+    cur.close()
     conn.close()
     return render_template('blog_list.html', blogs=blogs)
 
@@ -372,15 +380,18 @@ def blog_list():
 def blog_post(slug):
     """Display a single blog post with view tracking."""
     conn = get_db()
-    
+    cur = get_cursor(conn)
+
     # Check if viewed in this session
     session_key = f'viewed_blog_{slug}'
     if not session.get(session_key):
-        conn.execute('UPDATE blogs SET views = views + 1 WHERE slug = ?', (slug,))
+        cur.execute('UPDATE blogs SET views = views + 1 WHERE slug = %s', (slug,))
         conn.commit()
         session[session_key] = True
-        
-    blog = conn.execute('SELECT * FROM blogs WHERE slug = ?', (slug,)).fetchone()
+
+    cur.execute('SELECT * FROM blogs WHERE slug = %s', (slug,))
+    blog = cur.fetchone()
+    cur.close()
     conn.close()
     
     if not blog:
@@ -396,8 +407,10 @@ def delete_blog(id):
         return jsonify({'error': 'Unauthorized'}), 401
     
     conn = get_db()
-    conn.execute('DELETE FROM blogs WHERE id = ?', (id,))
+    cur = conn.cursor()
+    cur.execute('DELETE FROM blogs WHERE id = %s', (id,))
     conn.commit()
+    cur.close()
     conn.close()
     return redirect(url_for('dashboard'))
 
@@ -408,17 +421,21 @@ def edit_blog(id):
         return redirect(url_for('dashboard_login'))
         
     conn = get_db()
-    
+    cur = get_cursor(conn)
+
     if request.method == 'POST':
         title = request.form.get('title')
         content = request.form.get('content')
         if title and content:
-            conn.execute('UPDATE blogs SET title = ?, content = ? WHERE id = ?', (title, content, id))
+            cur.execute('UPDATE blogs SET title = %s, content = %s WHERE id = %s', (title, content, id))
             conn.commit()
+            cur.close()
             conn.close()
             return redirect(url_for('dashboard'))
-            
-    blog = conn.execute('SELECT * FROM blogs WHERE id = ?', (id,)).fetchone()
+
+    cur.execute('SELECT * FROM blogs WHERE id = %s', (id,))
+    blog = cur.fetchone()
+    cur.close()
     conn.close()
     
     if not blog:
