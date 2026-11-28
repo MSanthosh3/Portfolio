@@ -174,7 +174,7 @@ def get_chatbot_response(user_message):
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_message}
             ],
-            model="llama-3.3-70b-versatile",
+            model="qwen/qwen3.8-27b",
             max_tokens=150,
             temperature=0.7
         )
