@@ -426,6 +426,13 @@ def edit_blog(id):
         
     return render_template('edit_blog.html', blog=blog)
 
+# ─── Health Ping (keeps Render free tier warm) ──────────────────
+
+@app.route('/ping')
+def ping():
+    """Lightweight health check endpoint for uptime monitors."""
+    return 'pong', 200
+
 # ─── App Startup ────────────────────────────────────────────────
 
 init_db()
