@@ -7,7 +7,7 @@ Backed by Neon PostgreSQL for persistent storage.
 import os
 import re
 import random
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 
 import psycopg2
 import psycopg2.extras
@@ -26,6 +26,13 @@ app.secret_key = os.getenv('SECRET_KEY', 'dev-fallback-secret-change-in-producti
 ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'admin123')
 DATABASE_URL = os.getenv('DATABASE_URL')
 MAX_MESSAGE_LENGTH = 500
+
+# IST = UTC+5:30
+IST = timezone(timedelta(hours=5, minutes=30))
+
+def now_ist():
+    """Return current datetime string in IST."""
+    return datetime.now(IST).strftime('%Y-%m-%d %H:%M:%S IST')
 
 
 # ─── Database Layer ─────────────────────────────────────────────
@@ -187,7 +194,7 @@ def index():
         cur = get_cursor(conn)
         cur.execute(
             'INSERT INTO visitors (ip_address, user_agent, timestamp) VALUES (%s, %s, %s)',
-            (get_real_ip(), request.user_agent.string, datetime.utcnow().isoformat())
+            (get_real_ip(), request.user_agent.string, now_ist())
         )
         conn.commit()
         cur.close()
@@ -240,7 +247,7 @@ def contact():
         cur = get_cursor(conn)
         cur.execute(
             'INSERT INTO messages (name, email, message, timestamp) VALUES (%s, %s, %s, %s)',
-            (name, email, message, datetime.utcnow().isoformat())
+            (name, email, message, now_ist())
         )
         conn.commit()
         cur.close()
@@ -347,7 +354,7 @@ def create_blog():
     try:
         cur.execute(
             'INSERT INTO blogs (title, slug, content, timestamp) VALUES (%s, %s, %s, %s)',
-            (title, slug, content, datetime.utcnow().isoformat())
+            (title, slug, content, now_ist())
         )
         conn.commit()
     except psycopg2.errors.UniqueViolation:
@@ -356,7 +363,7 @@ def create_blog():
         slug = f"{slug}-{random.randint(1000, 9999)}"
         cur.execute(
             'INSERT INTO blogs (title, slug, content, timestamp) VALUES (%s, %s, %s, %s)',
-            (title, slug, content, datetime.utcnow().isoformat())
+            (title, slug, content, now_ist())
         )
         conn.commit()
     finally:
