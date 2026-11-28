@@ -156,6 +156,27 @@ If someone asks something completely unrelated to Santhosh, politely steer the c
 
 groq_client = None
 
+
+def get_blog_context():
+    """Fetch recent blog titles and short excerpts from the database for chatbot context."""
+    try:
+        conn = get_db()
+        cur = get_cursor(conn)
+        cur.execute('SELECT title, slug, content FROM blogs ORDER BY timestamp DESC LIMIT 5')
+        rows = cur.fetchall()
+        cur.close()
+        conn.close()
+        if not rows:
+            return "\n- Blog (/blog): No posts published yet."
+        lines = ["\n- Blog (/blog) — Recent Posts:"]
+        for row in rows:
+            snippet = ' '.join(str(row['content'] or '').split())[:180]
+            lines.append(f"  * \"{row['title']}\" (/blog/{row['slug']}): {snippet}...")
+        return "\n".join(lines)
+    except Exception:
+        return "\n- Blog (/blog): Available on the website."
+
+
 def get_chatbot_response(user_message):
     """Generate response using Groq API."""
     global groq_client
@@ -168,10 +189,12 @@ def get_chatbot_response(user_message):
     if not user_message or not user_message.strip():
         return "Please ask a question!"
 
+    system_content = SYSTEM_PROMPT + get_blog_context()
+
     try:
         response = groq_client.chat.completions.create(
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_content},
                 {"role": "user", "content": user_message}
             ],
             model="qwen/qwen3.8-27b",
